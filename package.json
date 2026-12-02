@@ -1,0 +1,11 @@
+{
+  "name": "quiet-tv",
+  "version": "1.0.0",
+  "description": "Quiet TV: a TiViMate-style IPTV player for your own M3U or Xtream playlist",
+  "packageType": "app",
+  "appName": "Quiet TV",
+  "appPath": "app/index.html",
+  "keys": ["ColorF2Yellow", "MediaPlay", "MediaPause", "MediaPlayPause", "MediaStop", "ChannelUp", "ChannelDown"],
+  "evaluateScriptOnDocumentStart": false,
+  "files": ["app", "README.md"]
+}
