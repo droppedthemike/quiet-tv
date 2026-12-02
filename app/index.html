@@ -7,7 +7,10 @@
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js"></script>
 <style>
+  /* Root font scales with the screen: ~26px on a 1080p TV, capped on 4K.
+     Everything below is in rem/vw, so the whole UI scales to any panel. */
   :root{
+    font-size: clamp(17px, 1.35vw, 34px);
     --bg:#0b0e14; --panel:#141924; --panel2:#1b2130; --line:#232b3b;
     --txt:#e8edf6; --dim:#8b97ad; --accent:#4c8dff; --accent2:#2f6bd8;
     --good:#39d98a; --warn:#ffb020;
@@ -17,113 +20,70 @@
   body{
     background:var(--bg); color:var(--txt);
     font-family:-apple-system,"Segoe UI",Roboto,system-ui,sans-serif;
-    overflow:hidden; -webkit-font-smoothing:antialiased;
+    overflow:hidden; -webkit-font-smoothing:antialiased; font-size:1rem;
   }
   button{font-family:inherit; cursor:pointer}
-  input{font-family:inherit}
+  input,select{font-family:inherit}
   .hidden{display:none !important}
 
   /* ---------- Setup screen ---------- */
-  #setup{
-    position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
-    padding:4vh; overflow:auto;
-  }
-  .card{
-    width:min(680px,92vw); background:var(--panel); border:1px solid var(--line);
-    border-radius:18px; padding:34px 36px;
-  }
-  .card h1{font-size:30px; margin-bottom:4px; letter-spacing:-.5px}
-  .card .sub{color:var(--dim); margin-bottom:24px; font-size:15px}
-  .tabs{display:flex; gap:8px; margin-bottom:22px}
-  .tab{
-    flex:1; padding:12px; background:var(--panel2); border:1px solid var(--line);
-    border-radius:10px; color:var(--dim); font-size:16px; text-align:center;
-  }
+  #setup{position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:4vh 4vw; overflow:auto}
+  .card{width:min(56vw,46rem); background:var(--panel); border:1px solid var(--line); border-radius:1rem; padding:1.6rem 1.9rem}
+  .card h1{font-size:2.1rem; margin-bottom:.15rem; letter-spacing:-.02em}
+  .card .sub{color:var(--dim); margin-bottom:1.2rem; font-size:.95rem}
+  .tabs{display:flex; gap:.5rem; margin-bottom:1.1rem}
+  .tab{flex:1; padding:.8rem; background:var(--panel2); border:1px solid var(--line); border-radius:.6rem; color:var(--dim); font-size:1rem; text-align:center}
   .tab.on{background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600}
-  label{display:block; font-size:13px; color:var(--dim); margin:16px 0 6px}
-  .in{
-    width:100%; padding:14px 16px; background:var(--panel2); border:1px solid var(--line);
-    border-radius:10px; color:var(--txt); font-size:16px;
-  }
+  label{display:block; font-size:.82rem; color:var(--dim); margin:.9rem 0 .35rem}
+  .in{width:100%; padding:.85rem 1rem; background:var(--panel2); border:1px solid var(--line); border-radius:.6rem; color:var(--txt); font-size:1.15rem}
   .in:focus{outline:none; border-color:var(--accent)}
-  .row{display:flex; gap:12px}
+  .row{display:flex; gap:.7rem}
   .row>div{flex:1}
-  .go{
-    width:100%; margin-top:26px; padding:16px; background:var(--accent); border:none;
-    border-radius:10px; color:#fff; font-size:18px; font-weight:600;
-  }
-  .go:focus,.go:hover{background:var(--accent2); outline:2px solid #fff}
-  .hint{margin-top:16px; font-size:12.5px; color:var(--dim); line-height:1.6}
-  .err{margin-top:14px; color:#ff6b6b; font-size:14px; min-height:18px}
+  .go{width:100%; margin-top:1.4rem; padding:1rem; background:var(--accent); border:none; border-radius:.6rem; color:#fff; font-size:1.25rem; font-weight:600}
+  .go:focus,.go:hover{background:var(--accent2)}
+  .hint{margin-top:1rem; font-size:.72rem; color:var(--dim); line-height:1.6}
+  .err{margin-top:.8rem; color:#ff6b6b; font-size:.9rem; min-height:1rem}
+
+  /* remote-control highlight (TV d-pad) */
+  .kbfocus{outline:.18rem solid #fff !important; outline-offset:.2rem; border-radius:.6rem}
+  .tab.kbfocus{background:var(--accent2); color:#fff}
 
   /* ---------- Player screen ---------- */
   #player{position:fixed; inset:0; display:flex; flex-direction:column}
   video{position:fixed; inset:0; width:100%; height:100%; background:#000; object-fit:contain}
-  #overlay{
-    position:fixed; inset:0; display:flex;
-    background:linear-gradient(90deg, rgba(8,10,16,.96) 0%, rgba(8,10,16,.92) 46%, rgba(8,10,16,0) 100%);
-    transition:opacity .18s;
-  }
+  #overlay{position:fixed; inset:0; display:flex; background:linear-gradient(90deg, rgba(8,10,16,.96) 0%, rgba(8,10,16,.92) 44%, rgba(8,10,16,0) 100%); transition:opacity .18s}
   #overlay.off{opacity:0; pointer-events:none}
-
-  #groups{
-    width:230px; flex:none; border-right:1px solid var(--line);
-    padding:14px 0; overflow-y:auto; background:rgba(16,20,30,.5);
-  }
-  #channels{width:430px; flex:none; padding:14px 10px; overflow-y:auto}
-  .zone-title{font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:1px; padding:6px 20px 10px}
-
-  .gitem{
-    padding:11px 20px; font-size:15.5px; color:var(--dim); display:flex;
-    justify-content:space-between; align-items:center; border-left:3px solid transparent;
-  }
-  .gitem .n{background:var(--panel2); border-radius:20px; font-size:11px; padding:1px 8px; color:var(--dim)}
+  #groups{width:15vw; min-width:11rem; flex:none; border-right:1px solid var(--line); padding:.8rem 0; overflow-y:auto; background:rgba(16,20,30,.5)}
+  #channels{width:27vw; min-width:20rem; flex:none; padding:.8rem .6rem; overflow-y:auto}
+  .zone-title{font-size:.72rem; color:var(--dim); text-transform:uppercase; letter-spacing:.08em; padding:.3rem 1.1rem .6rem}
+  .gitem{padding:.65rem 1.1rem; font-size:1rem; color:var(--dim); display:flex; justify-content:space-between; align-items:center; border-left:.18rem solid transparent}
+  .gitem .n{background:var(--panel2); border-radius:1rem; font-size:.7rem; padding:.05rem .5rem; color:var(--dim)}
   .gitem.sel{color:var(--txt); background:rgba(76,141,255,.08); border-left-color:var(--accent)}
   .gitem.focus{background:var(--accent); color:#fff; border-left-color:#fff}
   .gitem.focus .n{background:rgba(255,255,255,.25); color:#fff}
-
-  .chitem{
-    display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px;
-    margin-bottom:4px;
-  }
+  .chitem{display:flex; align-items:center; gap:.7rem; padding:.6rem .7rem; border-radius:.6rem; margin-bottom:.25rem}
   .chitem.focus{background:var(--accent)}
   .chitem.playing .cname{color:var(--good)}
-  .logo{
-    width:46px; height:46px; flex:none; border-radius:8px; background:var(--panel2);
-    object-fit:contain; display:flex; align-items:center; justify-content:center;
-    font-size:11px; color:var(--dim); overflow:hidden;
-  }
+  .logo{width:2.9rem; height:2.9rem; flex:none; border-radius:.5rem; background:var(--panel2); object-fit:contain; display:flex; align-items:center; justify-content:center; font-size:.7rem; color:var(--dim); overflow:hidden}
   .cmeta{flex:1; min-width:0}
-  .cname{font-size:15.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-  .cnow{font-size:12.5px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px}
+  .cname{font-size:1rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .cnow{font-size:.78rem; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:.1rem}
   .chitem.focus .cnow{color:rgba(255,255,255,.85)}
-  .bar{height:3px; background:rgba(255,255,255,.15); border-radius:2px; margin-top:6px; overflow:hidden}
+  .bar{height:.18rem; background:rgba(255,255,255,.15); border-radius:.1rem; margin-top:.35rem; overflow:hidden}
   .bar>i{display:block; height:100%; background:var(--accent); width:0}
   .chitem.focus .bar>i{background:#fff}
-  .fav{color:var(--warn); font-size:13px; margin-left:6px}
-
-  #toast{
-    position:fixed; bottom:30px; left:50%; transform:translateX(-50%);
-    background:rgba(20,25,36,.95); border:1px solid var(--line); padding:12px 22px;
-    border-radius:30px; font-size:15px; opacity:0; transition:opacity .2s; z-index:50;
-  }
+  .fav{color:var(--warn); font-size:.82rem; margin-left:.35rem}
+  #toast{position:fixed; bottom:2rem; left:50%; transform:translateX(-50%); background:rgba(20,25,36,.95); border:1px solid var(--line); padding:.7rem 1.4rem; border-radius:2rem; font-size:1rem; opacity:0; transition:opacity .2s; z-index:50}
   #toast.show{opacity:1}
-  #nowbar{
-    position:fixed; left:0; right:0; bottom:0; padding:20px 28px;
-    background:linear-gradient(0deg, rgba(8,10,16,.92), transparent);
-    transition:opacity .2s;
-  }
+  #nowbar{position:fixed; left:0; right:0; bottom:0; padding:1.3rem 1.8rem; background:linear-gradient(0deg, rgba(8,10,16,.92), transparent); transition:opacity .2s}
   #nowbar.off{opacity:0}
-  #nowbar .ct{font-size:26px; font-weight:600}
-  #nowbar .cp{font-size:15px; color:var(--dim); margin-top:3px}
-  .keyhint{position:fixed; top:16px; right:20px; font-size:12px; color:var(--dim); text-align:right; line-height:1.7}
-  .spin{position:fixed; top:50%; left:50%; width:54px; height:54px; margin:-27px 0 0 -27px;
-    border:4px solid rgba(255,255,255,.2); border-top-color:#fff; border-radius:50%;
-    animation:sp .8s linear infinite; z-index:40}
+  #nowbar .ct{font-size:1.7rem; font-weight:600}
+  #nowbar .cp{font-size:1rem; color:var(--dim); margin-top:.15rem}
+  .keyhint{position:fixed; top:1rem; right:1.2rem; font-size:.72rem; color:var(--dim); text-align:right; line-height:1.7}
+  .spin{position:fixed; top:50%; left:50%; width:3.4rem; height:3.4rem; margin:-1.7rem 0 0 -1.7rem; border:.25rem solid rgba(255,255,255,.2); border-top-color:#fff; border-radius:50%; animation:sp .8s linear infinite; z-index:40}
   @keyframes sp{to{transform:rotate(360deg)}}
-  .topbtn{position:fixed; top:14px; left:16px; z-index:30; display:flex; gap:8px}
-  .tb{background:rgba(20,25,36,.8); border:1px solid var(--line); color:var(--dim);
-    border-radius:8px; padding:8px 12px; font-size:13px}
+  .topbtn{position:fixed; top:.9rem; left:1rem; z-index:30; display:flex; gap:.5rem}
+  .tb{background:rgba(20,25,36,.8); border:1px solid var(--line); color:var(--dim); border-radius:.5rem; padding:.5rem .8rem; font-size:.82rem}
   .tb.focus{background:var(--accent); color:#fff; border-color:#fff}
 </style>
 </head>
@@ -164,9 +124,8 @@
     <button class="go" id="loadBtn" tabindex="0">Load channels</button>
     <div class="err" id="setupErr"></div>
     <div class="hint">
-      Your details are stored only on this TV (localStorage) and sent only to your own provider.
-      On the TV, load this page through TizenBrew so it can reach your provider.
-      Arrow keys move, Enter selects, Back/▣ toggles the channel list.
+      Use the arrow buttons to move, OK to select or open the keyboard, and Back to finish typing.
+      Your details are stored only on this TV and sent only to your own provider.
     </div>
   </div>
 </div>
@@ -213,19 +172,20 @@ try{S.favs=new Set(JSON.parse(localStorage.getItem('qtv_favs')||'[]'));}catch(e)
 
 /* ---------------- setup UI ---------------- */
 let mode='m3u';
+function switchMode(m){
+  mode=m;
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.mode===m));
+  $('#f-m3u').classList.toggle('hidden',m!=='m3u');
+  $('#f-xtream').classList.toggle('hidden',m!=='xtream');
+}
 document.querySelectorAll('.tab').forEach(t=>{
-  t.addEventListener('click',()=>{
-    mode=t.dataset.mode;
-    document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));
-    $('#f-m3u').classList.toggle('hidden',mode!=='m3u');
-    $('#f-xtream').classList.toggle('hidden',mode!=='xtream');
-  });
+  t.addEventListener('click',()=>{switchMode(t.dataset.mode); paintSetup();});
 });
 // restore last config
 try{
   const c=JSON.parse(localStorage.getItem('qtv_cfg')||'null');
   if(c){
-    if(c.mode==='xtream'){document.querySelector('.tab[data-mode="xtream"]').click();
+    if(c.mode==='xtream'){switchMode('xtream');
       $('#xHost').value=c.host||''; $('#xUser').value=c.user||''; $('#xPass').value=c.pass||''; $('#xFmt').value=c.fmt||'m3u8';
     }else{$('#m3uUrl').value=c.url||'';}
     $('#epgUrl').value=c.epg||'';
@@ -233,6 +193,32 @@ try{
 }catch(e){}
 
 $('#loadBtn').addEventListener('click',startLoad);
+
+/* ----- remote-control navigation on the setup screen ----- */
+let setupIdx=2, editing=false;
+function setupList(){
+  const els=[...document.querySelectorAll('.tab')];
+  if(mode==='m3u') els.push($('#m3uUrl'));
+  else els.push($('#xHost'),$('#xUser'),$('#xPass'),$('#xFmt'));
+  els.push($('#epgUrl'),$('#loadBtn'));
+  return els;
+}
+function paintSetup(){
+  const list=setupList();
+  if(setupIdx>=list.length) setupIdx=list.length-1;
+  if(setupIdx<0) setupIdx=0;
+  document.querySelectorAll('.kbfocus').forEach(e=>e.classList.remove('kbfocus'));
+  const el=list[setupIdx]; if(el){el.classList.add('kbfocus'); el.scrollIntoView({block:'center'});}
+}
+function activateSetup(el){
+  if(!el) return;
+  if(el.classList.contains('tab')){ switchMode(el.dataset.mode); paintSetup(); }
+  else if(el.id==='loadBtn'){ startLoad(); }
+  else { editing=true; el.focus(); }   // opens the TV keyboard on an input/select
+}
+['m3uUrl','xHost','xUser','xPass','xFmt','epgUrl'].forEach(id=>{
+  const e=$('#'+id); if(e) e.addEventListener('blur',()=>{editing=false; paintSetup();});
+});
 
 function startLoad(){
   const epg=$('#epgUrl').value.trim();
@@ -253,7 +239,7 @@ function startLoad(){
     .then(()=>{ if(epg) return loadEPG(epg); })
     .then(()=>enterPlayer())
     .catch(e=>{ $('#loadBtn').textContent='Load channels';
-      setupErr('Could not load: '+(e.message||e)+'  (on a normal browser this is usually CORS — try on the TV via TizenBrew.)'); });
+      setupErr('Could not load: '+(e.message||e)); });
 }
 function setupErr(m){$('#setupErr').textContent=m;}
 
@@ -443,10 +429,26 @@ function toggleFav(){
   localStorage.setItem('qtv_favs',JSON.stringify([...S.favs]));
   buildGroups(); renderAll(); showToast(S.favs.has(c.url)?'Added to favourites':'Removed');
 }
+
+/* ---------------- key handling ---------------- */
 document.addEventListener('keydown',e=>{
-  if(!$('#setup').classList.contains('hidden'))return; // setup uses native focus
   const k=e.keyCode;
-  // 37 L,38 U,39 R,40 D,13 Enter,10009 Back,8 back,27 esc,405 yellow
+  const setupVisible=!$('#setup').classList.contains('hidden');
+
+  if(setupVisible){
+    if(editing){
+      // a field is focused / on-screen keyboard open: Back or Escape finishes
+      if(k===10009||k===8||k===27){ e.preventDefault(); const a=document.activeElement; if(a&&a.blur)a.blur(); editing=false; paintSetup(); }
+      return; // let the field/keyboard handle everything else
+    }
+    if(k===38||k===37){ e.preventDefault(); setupIdx--; paintSetup(); }
+    else if(k===40||k===39){ e.preventDefault(); setupIdx++; paintSetup(); }
+    else if(k===13){ e.preventDefault(); activateSetup(setupList()[setupIdx]); }
+    return;
+  }
+
+  // ----- player screen -----
+  // 37 L,38 U,39 R,40 D,13 Enter,10009 Back,8 back,27 esc,405/89 yellow
   if(k===38){e.preventDefault();if(!S.overlayOn)setOverlay(true);else move(-1);}
   else if(k===40){e.preventDefault();if(!S.overlayOn)setOverlay(true);else move(1);}
   else if(k===37){e.preventDefault();if(!S.overlayOn){setOverlay(true);}else{S.zone='groups';S.gIdx=Math.max(0,S.groups.findIndex(g=>g.name===S.curGroup));renderAll();}}
@@ -459,12 +461,15 @@ document.addEventListener('keydown',e=>{
   else if(k===405||k===89){e.preventDefault();toggleFav();} // yellow / Y
 });
 $('#btnList').addEventListener('click',()=>setOverlay(true));
-$('#btnSetup').addEventListener('click',()=>{destroyPlayers();$('#player').classList.add('hidden');$('#setup').classList.remove('hidden');$('#loadBtn').textContent='Load channels';});
+$('#btnSetup').addEventListener('click',()=>{destroyPlayers();$('#player').classList.add('hidden');$('#setup').classList.remove('hidden');$('#loadBtn').textContent='Load channels';paintSetup();});
 
 function showToast(m){const t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(S._t); S._t=setTimeout(()=>t.classList.remove('show'),1800);}
 
 // refresh EPG progress bars each minute
 setInterval(()=>{ if(!$('#player').classList.contains('hidden')&&S.overlayOn)renderChannels(); },60000);
+
+// start with the first field highlighted so the d-pad works immediately
+paintSetup();
 </script>
 </body>
 </html>
