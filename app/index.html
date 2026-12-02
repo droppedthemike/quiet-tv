@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quiet TV — IPTV Player</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js"></script>
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#141924; --panel2:#1b2130; --line:#232b3b;
+    --txt:#e8edf6; --dim:#8b97ad; --accent:#4c8dff; --accent2:#2f6bd8;
+    --good:#39d98a; --warn:#ffb020;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--txt);
+    font-family:-apple-system,"Segoe UI",Roboto,system-ui,sans-serif;
+    overflow:hidden; -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit; cursor:pointer}
+  input{font-family:inherit}
+  .hidden{display:none !important}
+
+  /* ---------- Setup screen ---------- */
+  #setup{
+    position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    padding:4vh; overflow:auto;
+  }
+  .card{
+    width:min(680px,92vw); background:var(--panel); border:1px solid var(--line);
+    border-radius:18px; padding:34px 36px;
+  }
+  .card h1{font-size:30px; margin-bottom:4px; letter-spacing:-.5px}
+  .card .sub{color:var(--dim); margin-bottom:24px; font-size:15px}
+  .tabs{display:flex; gap:8px; margin-bottom:22px}
+  .tab{
+    flex:1; padding:12px; background:var(--panel2); border:1px solid var(--line);
+    border-radius:10px; color:var(--dim); font-size:16px; text-align:center;
+  }
+  .tab.on{background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600}
+  label{display:block; font-size:13px; color:var(--dim); margin:16px 0 6px}
+  .in{
+    width:100%; padding:14px 16px; background:var(--panel2); border:1px solid var(--line);
+    border-radius:10px; color:var(--txt); font-size:16px;
+  }
+  .in:focus{outline:none; border-color:var(--accent)}
+  .row{display:flex; gap:12px}
+  .row>div{flex:1}
+  .go{
+    width:100%; margin-top:26px; padding:16px; background:var(--accent); border:none;
+    border-radius:10px; color:#fff; font-size:18px; font-weight:600;
+  }
+  .go:focus,.go:hover{background:var(--accent2); outline:2px solid #fff}
+  .hint{margin-top:16px; font-size:12.5px; color:var(--dim); line-height:1.6}
+  .err{margin-top:14px; color:#ff6b6b; font-size:14px; min-height:18px}
+
+  /* ---------- Player screen ---------- */
+  #player{position:fixed; inset:0; display:flex; flex-direction:column}
+  video{position:fixed; inset:0; width:100%; height:100%; background:#000; object-fit:contain}
+  #overlay{
+    position:fixed; inset:0; display:flex;
+    background:linear-gradient(90deg, rgba(8,10,16,.96) 0%, rgba(8,10,16,.92) 46%, rgba(8,10,16,0) 100%);
+    transition:opacity .18s;
+  }
+  #overlay.off{opacity:0; pointer-events:none}
+
+  #groups{
+    width:230px; flex:none; border-right:1px solid var(--line);
+    padding:14px 0; overflow-y:auto; background:rgba(16,20,30,.5);
+  }
+  #channels{width:430px; flex:none; padding:14px 10px; overflow-y:auto}
+  .zone-title{font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:1px; padding:6px 20px 10px}
+
+  .gitem{
+    padding:11px 20px; font-size:15.5px; color:var(--dim); display:flex;
+    justify-content:space-between; align-items:center; border-left:3px solid transparent;
+  }
+  .gitem .n{background:var(--panel2); border-radius:20px; font-size:11px; padding:1px 8px; color:var(--dim)}
+  .gitem.sel{color:var(--txt); background:rgba(76,141,255,.08); border-left-color:var(--accent)}
+  .gitem.focus{background:var(--accent); color:#fff; border-left-color:#fff}
+  .gitem.focus .n{background:rgba(255,255,255,.25); color:#fff}
+
+  .chitem{
+    display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px;
+    margin-bottom:4px;
+  }
+  .chitem.focus{background:var(--accent)}
+  .chitem.playing .cname{color:var(--good)}
+  .logo{
+    width:46px; height:46px; flex:none; border-radius:8px; background:var(--panel2);
+    object-fit:contain; display:flex; align-items:center; justify-content:center;
+    font-size:11px; color:var(--dim); overflow:hidden;
+  }
+  .cmeta{flex:1; min-width:0}
+  .cname{font-size:15.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .cnow{font-size:12.5px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px}
+  .chitem.focus .cnow{color:rgba(255,255,255,.85)}
+  .bar{height:3px; background:rgba(255,255,255,.15); border-radius:2px; margin-top:6px; overflow:hidden}
+  .bar>i{display:block; height:100%; background:var(--accent); width:0}
+  .chitem.focus .bar>i{background:#fff}
+  .fav{color:var(--warn); font-size:13px; margin-left:6px}
+
+  #toast{
+    position:fixed; bottom:30px; left:50%; transform:translateX(-50%);
+    background:rgba(20,25,36,.95); border:1px solid var(--line); padding:12px 22px;
+    border-radius:30px; font-size:15px; opacity:0; transition:opacity .2s; z-index:50;
+  }
+  #toast.show{opacity:1}
+  #nowbar{
+    position:fixed; left:0; right:0; bottom:0; padding:20px 28px;
+    background:linear-gradient(0deg, rgba(8,10,16,.92), transparent);
+    transition:opacity .2s;
+  }
+  #nowbar.off{opacity:0}
+  #nowbar .ct{font-size:26px; font-weight:600}
+  #nowbar .cp{font-size:15px; color:var(--dim); margin-top:3px}
+  .keyhint{position:fixed; top:16px; right:20px; font-size:12px; color:var(--dim); text-align:right; line-height:1.7}
+  .spin{position:fixed; top:50%; left:50%; width:54px; height:54px; margin:-27px 0 0 -27px;
+    border:4px solid rgba(255,255,255,.2); border-top-color:#fff; border-radius:50%;
+    animation:sp .8s linear infinite; z-index:40}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .topbtn{position:fixed; top:14px; left:16px; z-index:30; display:flex; gap:8px}
+  .tb{background:rgba(20,25,36,.8); border:1px solid var(--line); color:var(--dim);
+    border-radius:8px; padding:8px 12px; font-size:13px}
+  .tb.focus{background:var(--accent); color:#fff; border-color:#fff}
+</style>
+</head>
+<body>
+
+<!-- ================= SETUP ================= -->
+<div id="setup">
+  <div class="card">
+    <h1>Quiet TV</h1>
+    <div class="sub">A TiViMate-style player for your own IPTV playlist.</div>
+    <div class="tabs">
+      <div class="tab on" data-mode="m3u" tabindex="0">M3U / M3U8</div>
+      <div class="tab" data-mode="xtream" tabindex="0">Xtream Codes</div>
+    </div>
+
+    <div id="f-m3u">
+      <label>Playlist URL (.m3u / .m3u8)</label>
+      <input class="in" id="m3uUrl" placeholder="http://provider.com/get.php?..." tabindex="0">
+    </div>
+
+    <div id="f-xtream" class="hidden">
+      <label>Server URL (host:port)</label>
+      <input class="in" id="xHost" placeholder="http://line.provider.com:8080" tabindex="0">
+      <div class="row">
+        <div><label>Username</label><input class="in" id="xUser" tabindex="0"></div>
+        <div><label>Password</label><input class="in" id="xPass" type="password" tabindex="0"></div>
+      </div>
+      <label>Stream format</label>
+      <select class="in" id="xFmt" tabindex="0">
+        <option value="m3u8">HLS (.m3u8) — recommended</option>
+        <option value="ts">MPEG-TS (.ts)</option>
+      </select>
+    </div>
+
+    <label>XMLTV EPG URL (optional)</label>
+    <input class="in" id="epgUrl" placeholder="http://provider.com/xmltv.php?..." tabindex="0">
+
+    <button class="go" id="loadBtn" tabindex="0">Load channels</button>
+    <div class="err" id="setupErr"></div>
+    <div class="hint">
+      Your details are stored only on this TV (localStorage) and sent only to your own provider.
+      On the TV, load this page through TizenBrew so it can reach your provider.
+      Arrow keys move, Enter selects, Back/▣ toggles the channel list.
+    </div>
+  </div>
+</div>
+
+<!-- ================= PLAYER ================= -->
+<div id="player" class="hidden">
+  <video id="video" playsinline></video>
+  <div class="spin hidden" id="spin"></div>
+
+  <div class="topbtn">
+    <button class="tb" id="btnList" tabindex="0">☰ Channels</button>
+    <button class="tb" id="btnSetup" tabindex="0">⚙ Setup</button>
+  </div>
+
+  <div id="overlay">
+    <div id="groups"></div>
+    <div id="channels"></div>
+  </div>
+
+  <div id="nowbar" class="off">
+    <div class="ct" id="nbTitle">—</div>
+    <div class="cp" id="nbProg"></div>
+  </div>
+  <div class="keyhint">
+    ◀ ▶ switch column · ▲ ▼ move · OK play<br>
+    ⟲ (yellow) favourite · Back hide list
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const el=(t,c)=>{const e=document.createElement(t); if(c)e.className=c; return e;};
+
+/* ---------------- state ---------------- */
+const S={
+  cfg:null, channels:[], groups:[], epg:{}, favs:new Set(),
+  curGroup:'All', zone:'channels', gIdx:0, cIdx:0, playing:null,
+  video:$('#video'), hls:null, mpeg:null, overlayOn:true
+};
+try{S.favs=new Set(JSON.parse(localStorage.getItem('qtv_favs')||'[]'));}catch(e){}
+
+/* ---------------- setup UI ---------------- */
+let mode='m3u';
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click',()=>{
+    mode=t.dataset.mode;
+    document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));
+    $('#f-m3u').classList.toggle('hidden',mode!=='m3u');
+    $('#f-xtream').classList.toggle('hidden',mode!=='xtream');
+  });
+});
+// restore last config
+try{
+  const c=JSON.parse(localStorage.getItem('qtv_cfg')||'null');
+  if(c){
+    if(c.mode==='xtream'){document.querySelector('.tab[data-mode="xtream"]').click();
+      $('#xHost').value=c.host||''; $('#xUser').value=c.user||''; $('#xPass').value=c.pass||''; $('#xFmt').value=c.fmt||'m3u8';
+    }else{$('#m3uUrl').value=c.url||'';}
+    $('#epgUrl').value=c.epg||'';
+  }
+}catch(e){}
+
+$('#loadBtn').addEventListener('click',startLoad);
+
+function startLoad(){
+  const epg=$('#epgUrl').value.trim();
+  let cfg;
+  if(mode==='xtream'){
+    const host=$('#xHost').value.trim().replace(/\/+$/,'');
+    const user=$('#xUser').value.trim(), pass=$('#xPass').value.trim();
+    if(!host||!user||!pass){return setupErr('Enter server, username and password.');}
+    cfg={mode:'xtream',host,user,pass,fmt:$('#xFmt').value,epg};
+  }else{
+    const url=$('#m3uUrl').value.trim();
+    if(!url){return setupErr('Enter a playlist URL.');}
+    cfg={mode:'m3u',url,epg};
+  }
+  localStorage.setItem('qtv_cfg',JSON.stringify(cfg));
+  S.cfg=cfg; setupErr(''); $('#loadBtn').textContent='Loading…';
+  (cfg.mode==='xtream'?loadXtream(cfg):loadM3U(cfg))
+    .then(()=>{ if(epg) return loadEPG(epg); })
+    .then(()=>enterPlayer())
+    .catch(e=>{ $('#loadBtn').textContent='Load channels';
+      setupErr('Could not load: '+(e.message||e)+'  (on a normal browser this is usually CORS — try on the TV via TizenBrew.)'); });
+}
+function setupErr(m){$('#setupErr').textContent=m;}
+
+/* ---------------- loaders ---------------- */
+async function loadM3U(cfg){
+  const txt=await fetch(cfg.url).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text();});
+  S.channels=parseM3U(txt);
+  if(!S.channels.length) throw new Error('No channels found in playlist');
+  buildGroups();
+}
+function parseM3U(txt){
+  const out=[]; const lines=txt.split(/\r?\n/); let cur=null;
+  for(const ln of lines){
+    if(ln.startsWith('#EXTINF')){
+      const name=(ln.split(',').slice(1).join(',')||'').trim();
+      const attr=s=>{const m=ln.match(new RegExp(s+'="([^"]*)"','i'));return m?m[1]:'';};
+      cur={name:name||attr('tvg-name')||'Channel', logo:attr('tvg-logo'),
+           group:attr('group-title')||'Ungrouped', id:attr('tvg-id'), url:''};
+    }else if(ln&&!ln.startsWith('#')&&cur){
+      cur.url=ln.trim(); out.push(cur); cur=null;
+    }
+  }
+  return out;
+}
+async function loadXtream(cfg){
+  const api=a=>`${cfg.host}/player_api.php?username=${encodeURIComponent(cfg.user)}&password=${encodeURIComponent(cfg.pass)}&action=${a}`;
+  const cats=await fetch(api('get_live_categories')).then(r=>r.json());
+  const catMap={}; (cats||[]).forEach(c=>catMap[c.category_id]=c.category_name);
+  const streams=await fetch(api('get_live_streams')).then(r=>r.json());
+  if(!Array.isArray(streams)||!streams.length) throw new Error('No live streams on this account');
+  S.channels=streams.map(s=>({
+    name:s.name||'Channel', logo:s.stream_icon||'',
+    group:catMap[s.category_id]||'Ungrouped', id:s.epg_channel_id||'',
+    url:`${cfg.host}/live/${encodeURIComponent(cfg.user)}/${encodeURIComponent(cfg.pass)}/${s.stream_id}.${cfg.fmt}`
+  }));
+  buildGroups();
+}
+async function loadEPG(url){
+  try{
+    const xml=await fetch(url).then(r=>r.text());
+    const doc=new DOMParser().parseFromString(xml,'text/xml');
+    const progs=doc.getElementsByTagName('programme');
+    const map={};
+    for(let i=0;i<progs.length;i++){
+      const p=progs[i]; const ch=p.getAttribute('channel');
+      const st=parseXT(p.getAttribute('start')), en=parseXT(p.getAttribute('stop'));
+      const title=(p.getElementsByTagName('title')[0]||{}).textContent||'';
+      (map[ch]=map[ch]||[]).push({st,en,title});
+    }
+    S.epg=map;
+  }catch(e){ /* EPG optional */ }
+}
+function parseXT(s){ // 20260102130000 +0000
+  if(!s)return 0;
+  const m=s.match(/(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-]\d{4})?/);
+  if(!m)return 0;
+  const d=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0));
+  let off=0; if(m[7]){off=(+m[7].slice(0,3))*3600000+(+m[7][0]+m[7].slice(3))*60000;}
+  return d-off;
+}
+function nowNext(id){
+  const list=S.epg[id]; if(!list)return null;
+  const t=Date.now();
+  for(const p of list){ if(p.st<=t&&p.en>t) return p; }
+  return null;
+}
+
+/* ---------------- groups / channels ---------------- */
+function buildGroups(){
+  const set=new Map();
+  S.channels.forEach(c=>set.set(c.group,(set.get(c.group)||0)+1));
+  S.groups=[{name:'All',n:S.channels.length}];
+  if(S.favs.size) S.groups.push({name:'★ Favourites',n:S.favs.size});
+  [...set.keys()].sort().forEach(g=>S.groups.push({name:g,n:set.get(g)}));
+  S.curGroup='All';
+}
+function chansFor(g){
+  if(g==='All')return S.channels;
+  if(g==='★ Favourites')return S.channels.filter(c=>S.favs.has(c.url));
+  return S.channels.filter(c=>c.group===g);
+}
+
+/* ---------------- render ---------------- */
+function renderGroups(){
+  const box=$('#groups'); box.innerHTML='';
+  const t=el('div','zone-title'); t.textContent='Groups'; box.appendChild(t);
+  S.groups.forEach((g,i)=>{
+    const d=el('div','gitem');
+    if(g.name===S.curGroup)d.classList.add('sel');
+    if(S.zone==='groups'&&i===S.gIdx)d.classList.add('focus');
+    const n=el('span'); n.textContent=g.name;
+    const c=el('span','n'); c.textContent=g.n;
+    d.appendChild(n); d.appendChild(c);
+    d.addEventListener('click',()=>{S.curGroup=g.name;S.cIdx=0;renderAll();});
+    box.appendChild(d);
+  });
+  const f=box.querySelector('.gitem.focus'); if(f)f.scrollIntoView({block:'nearest'});
+}
+function renderChannels(){
+  const box=$('#channels'); box.innerHTML='';
+  const t=el('div','zone-title'); t.textContent=S.curGroup+' — '+chansFor(S.curGroup).length+' channels'; box.appendChild(t);
+  const list=chansFor(S.curGroup);
+  list.forEach((c,i)=>{
+    const d=el('div','chitem');
+    if(S.zone==='channels'&&i===S.cIdx)d.classList.add('focus');
+    if(S.playing&&S.playing.url===c.url)d.classList.add('playing');
+    const lg=el('div','logo');
+    if(c.logo){const im=el('img'); im.src=c.logo; im.style.width='100%'; im.style.height='100%'; im.style.objectFit='contain';
+      im.onerror=()=>{lg.textContent=c.name.slice(0,3).toUpperCase();}; lg.appendChild(im);}
+    else lg.textContent=c.name.slice(0,3).toUpperCase();
+    const m=el('div','cmeta');
+    const nm=el('div','cname'); nm.textContent=c.name;
+    if(S.favs.has(c.url)){const fv=el('span','fav'); fv.textContent='★'; nm.appendChild(fv);}
+    m.appendChild(nm);
+    const np=nowNext(c.id);
+    if(np){
+      const nw=el('div','cnow'); nw.textContent=np.title; m.appendChild(nw);
+      const bar=el('div','bar'); const i2=el('i');
+      const pct=Math.max(0,Math.min(100,(Date.now()-np.st)/(np.en-np.st)*100));
+      i2.style.width=pct+'%'; bar.appendChild(i2); m.appendChild(bar);
+    }
+    d.appendChild(lg); d.appendChild(m);
+    d.addEventListener('click',()=>{S.cIdx=i;play(c);});
+    box.appendChild(d);
+  });
+  const f=box.querySelector('.chitem.focus'); if(f)f.scrollIntoView({block:'nearest'});
+}
+function renderAll(){renderGroups();renderChannels();}
+
+/* ---------------- playback ---------------- */
+function play(c){
+  S.playing=c; showToast(c.name);
+  $('#nbTitle').textContent=c.name;
+  const np=nowNext(c.id); $('#nbProg').textContent=np?np.title:'';
+  destroyPlayers(); $('#spin').classList.remove('hidden');
+  const v=S.video; const url=c.url;
+  v.onplaying=()=>$('#spin').classList.add('hidden');
+  v.onerror=()=>{$('#spin').classList.add('hidden');};
+  const isTS=/\.ts($|\?)/i.test(url);
+  if(isTS&&window.mpegts&&mpegts.isSupported()){
+    S.mpeg=mpegts.createPlayer({type:'mpegts',isLive:true,url});
+    S.mpeg.attachMediaElement(v); S.mpeg.load();
+    S.mpeg.play().catch(()=>{});
+  }else if(window.Hls&&Hls.isSupported()&&/\.m3u8($|\?)/i.test(url)){
+    S.hls=new Hls({lowLatencyMode:true,liveSyncDurationCount:3});
+    S.hls.loadSource(url); S.hls.attachMedia(v);
+    S.hls.on(Hls.Events.MANIFEST_PARSED,()=>v.play().catch(()=>{}));
+    S.hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)$('#spin').classList.add('hidden');});
+  }else{
+    v.src=url; v.play().catch(()=>{});
+  }
+  renderChannels();
+  // keep now-bar briefly
+  $('#nowbar').classList.remove('off');
+  clearTimeout(S._nb); S._nb=setTimeout(()=>{ if(!S.overlayOn)$('#nowbar').classList.add('off'); },4000);
+}
+function destroyPlayers(){
+  if(S.hls){try{S.hls.destroy()}catch(e){} S.hls=null;}
+  if(S.mpeg){try{S.mpeg.destroy()}catch(e){} S.mpeg=null;}
+  S.video.removeAttribute('src'); try{S.video.load()}catch(e){}
+}
+
+/* ---------------- navigation ---------------- */
+function enterPlayer(){
+  $('#setup').classList.add('hidden'); $('#player').classList.remove('hidden');
+  renderAll(); setOverlay(true);
+  const list=chansFor(S.curGroup); if(list.length)play(list[0]);
+}
+function setOverlay(on){
+  S.overlayOn=on;
+  $('#overlay').classList.toggle('off',!on);
+  $('#nowbar').classList.toggle('off',on? false : (S.playing?false:true));
+  if(on){$('#nowbar').classList.remove('off');}
+}
+function move(d){
+  const list=chansFor(S.curGroup);
+  if(S.zone==='groups'){
+    S.gIdx=Math.max(0,Math.min(S.groups.length-1,S.gIdx+d));
+    S.curGroup=S.groups[S.gIdx].name; S.cIdx=0; renderAll();
+  }else{
+    S.cIdx=Math.max(0,Math.min(list.length-1,S.cIdx+d)); renderChannels();
+  }
+}
+function toggleFav(){
+  const list=chansFor(S.curGroup); const c=list[S.cIdx]; if(!c)return;
+  if(S.favs.has(c.url))S.favs.delete(c.url); else S.favs.add(c.url);
+  localStorage.setItem('qtv_favs',JSON.stringify([...S.favs]));
+  buildGroups(); renderAll(); showToast(S.favs.has(c.url)?'Added to favourites':'Removed');
+}
+document.addEventListener('keydown',e=>{
+  if(!$('#setup').classList.contains('hidden'))return; // setup uses native focus
+  const k=e.keyCode;
+  // 37 L,38 U,39 R,40 D,13 Enter,10009 Back,8 back,27 esc,405 yellow
+  if(k===38){e.preventDefault();if(!S.overlayOn)setOverlay(true);else move(-1);}
+  else if(k===40){e.preventDefault();if(!S.overlayOn)setOverlay(true);else move(1);}
+  else if(k===37){e.preventDefault();if(!S.overlayOn){setOverlay(true);}else{S.zone='groups';S.gIdx=Math.max(0,S.groups.findIndex(g=>g.name===S.curGroup));renderAll();}}
+  else if(k===39){e.preventDefault();if(S.zone==='groups'){S.zone='channels';renderAll();}else{setOverlay(false);}}
+  else if(k===13){e.preventDefault();
+    if(S.zone==='groups'){S.zone='channels';S.cIdx=0;renderAll();}
+    else{const c=chansFor(S.curGroup)[S.cIdx]; if(c){play(c);setOverlay(false);}}
+  }
+  else if(k===10009||k===8||k===27){e.preventDefault();setOverlay(!S.overlayOn);}
+  else if(k===405||k===89){e.preventDefault();toggleFav();} // yellow / Y
+});
+$('#btnList').addEventListener('click',()=>setOverlay(true));
+$('#btnSetup').addEventListener('click',()=>{destroyPlayers();$('#player').classList.add('hidden');$('#setup').classList.remove('hidden');$('#loadBtn').textContent='Load channels';});
+
+function showToast(m){const t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(S._t); S._t=setTimeout(()=>t.classList.remove('show'),1800);}
+
+// refresh EPG progress bars each minute
+setInterval(()=>{ if(!$('#player').classList.contains('hidden')&&S.overlayOn)renderChannels(); },60000);
+</script>
+</body>
+</html>
