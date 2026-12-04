@@ -16,7 +16,7 @@
     --good:#39d98a; --warn:#ffb020;
   }
   *{box-sizing:border-box; margin:0; padding:0}
-  html,body{height:100%}
+  html,body{height:100%; width:100%; background:var(--bg)}
   body{
     background:var(--bg); color:var(--txt);
     font-family:-apple-system,"Segoe UI",Roboto,system-ui,sans-serif;
@@ -36,7 +36,8 @@
   .tab.on{background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600}
   label{display:block; font-size:.82rem; color:var(--dim); margin:.9rem 0 .35rem}
   .in{width:100%; padding:.85rem 1rem; background:var(--panel2); border:1px solid var(--line); border-radius:.6rem; color:var(--txt); font-size:1.15rem}
-  .in:focus{outline:none; border-color:var(--accent)}
+  .in:focus{border-color:var(--accent)}
+  .tab:focus, .in:focus, select.in:focus, .go:focus{outline:.2rem solid #fff; outline-offset:.22rem}
   .row{display:flex; gap:.7rem}
   .row>div{flex:1}
   .go{width:100%; margin-top:1.4rem; padding:1rem; background:var(--accent); border:none; border-radius:.6rem; color:#fff; font-size:1.25rem; font-weight:600}
@@ -44,9 +45,7 @@
   .hint{margin-top:1rem; font-size:.72rem; color:var(--dim); line-height:1.6}
   .err{margin-top:.8rem; color:#ff6b6b; font-size:.9rem; min-height:1rem}
 
-  /* remote-control highlight (TV d-pad) */
-  .kbfocus{outline:.18rem solid #fff !important; outline-offset:.2rem; border-radius:.6rem}
-  .tab.kbfocus{background:var(--accent2); color:#fff}
+  /* focus ring is handled by the :focus rules above */
 
   /* ---------- Player screen ---------- */
   #player{position:fixed; inset:0; display:flex; flex-direction:column}
@@ -179,7 +178,7 @@ function switchMode(m){
   $('#f-xtream').classList.toggle('hidden',m!=='xtream');
 }
 document.querySelectorAll('.tab').forEach(t=>{
-  t.addEventListener('click',()=>{switchMode(t.dataset.mode); paintSetup();});
+  t.addEventListener('click',()=>{switchMode(t.dataset.mode); t.focus();});
 });
 // restore last config
 try{
@@ -194,8 +193,9 @@ try{
 
 $('#loadBtn').addEventListener('click',startLoad);
 
-/* ----- remote-control navigation on the setup screen ----- */
-let setupIdx=2, editing=false;
+/* ----- remote-control navigation on the setup screen -----
+   Real DOM focus is the single source of truth: the on-screen keyboard
+   always types into the field the white ring is on, so there is no desync. */
 function setupList(){
   const els=[...document.querySelectorAll('.tab')];
   if(mode==='m3u') els.push($('#m3uUrl'));
@@ -203,22 +203,14 @@ function setupList(){
   els.push($('#epgUrl'),$('#loadBtn'));
   return els;
 }
-function paintSetup(){
+function moveFocus(delta){
   const list=setupList();
-  if(setupIdx>=list.length) setupIdx=list.length-1;
-  if(setupIdx<0) setupIdx=0;
-  document.querySelectorAll('.kbfocus').forEach(e=>e.classList.remove('kbfocus'));
-  const el=list[setupIdx]; if(el){el.classList.add('kbfocus'); el.scrollIntoView({block:'center'});}
+  let i=list.indexOf(document.activeElement);
+  if(i<0) i = delta>0 ? -1 : 0;
+  i=Math.max(0,Math.min(list.length-1,i+delta));
+  const t=list[i]; if(t){ t.focus(); t.scrollIntoView({block:'center'}); }
 }
-function activateSetup(el){
-  if(!el) return;
-  if(el.classList.contains('tab')){ switchMode(el.dataset.mode); paintSetup(); }
-  else if(el.id==='loadBtn'){ startLoad(); }
-  else { editing=true; el.focus(); }   // opens the TV keyboard on an input/select
-}
-['m3uUrl','xHost','xUser','xPass','xFmt','epgUrl'].forEach(id=>{
-  const e=$('#'+id); if(e) e.addEventListener('blur',()=>{editing=false; paintSetup();});
-});
+function focusFirst(){ const l=setupList(); const t=l[2]||l[0]; if(t) t.focus(); }
 
 function startLoad(){
   const epg=$('#epgUrl').value.trim();
@@ -436,14 +428,14 @@ document.addEventListener('keydown',e=>{
   const setupVisible=!$('#setup').classList.contains('hidden');
 
   if(setupVisible){
-    if(editing){
-      // a field is focused / on-screen keyboard open: Back or Escape finishes
-      if(k===10009||k===8||k===27){ e.preventDefault(); const a=document.activeElement; if(a&&a.blur)a.blur(); editing=false; paintSetup(); }
-      return; // let the field/keyboard handle everything else
+    const a=document.activeElement;
+    if(k===38||k===37){ e.preventDefault(); moveFocus(-1); }
+    else if(k===40||k===39){ e.preventDefault(); moveFocus(1); }
+    else if(k===13){
+      if(a && a.classList && a.classList.contains('tab')){ e.preventDefault(); switchMode(a.dataset.mode); a.focus(); }
+      else if(a && a.id==='loadBtn'){ e.preventDefault(); startLoad(); }
+      // on an input/select: let the default OK action open the TV keyboard for that field
     }
-    if(k===38||k===37){ e.preventDefault(); setupIdx--; paintSetup(); }
-    else if(k===40||k===39){ e.preventDefault(); setupIdx++; paintSetup(); }
-    else if(k===13){ e.preventDefault(); activateSetup(setupList()[setupIdx]); }
     return;
   }
 
@@ -461,15 +453,15 @@ document.addEventListener('keydown',e=>{
   else if(k===405||k===89){e.preventDefault();toggleFav();} // yellow / Y
 });
 $('#btnList').addEventListener('click',()=>setOverlay(true));
-$('#btnSetup').addEventListener('click',()=>{destroyPlayers();$('#player').classList.add('hidden');$('#setup').classList.remove('hidden');$('#loadBtn').textContent='Load channels';paintSetup();});
+$('#btnSetup').addEventListener('click',()=>{destroyPlayers();$('#player').classList.add('hidden');$('#setup').classList.remove('hidden');$('#loadBtn').textContent='Load channels';focusFirst();});
 
 function showToast(m){const t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(S._t); S._t=setTimeout(()=>t.classList.remove('show'),1800);}
 
 // refresh EPG progress bars each minute
 setInterval(()=>{ if(!$('#player').classList.contains('hidden')&&S.overlayOn)renderChannels(); },60000);
 
-// start with the first field highlighted so the d-pad works immediately
-paintSetup();
+// start with the first field focused so the d-pad works immediately
+focusFirst();
 </script>
 </body>
 </html>
